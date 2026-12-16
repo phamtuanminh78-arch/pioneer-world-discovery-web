@@ -236,7 +236,7 @@ const editImageUrl = document.getElementById("editImageUrl");
 const editStatus = document.getElementById("editStatus");
 const saveEditBtn = document.getElementById("saveEditBtn");
 const cancelEditBtn = document.getElementById("cancelEditBtn");
-
+let isDeletingStory = false;
 let editingStoryId = null;
 function show(message) {
   statusEl.textContent = message;
@@ -444,7 +444,11 @@ editBtn.addEventListener("click", function() {
   openEditDialog(story);
 });
       
-deleteBtn.addEventListener("click", function() {
+deleteBtn.addEventListener("click", async function() {
+  if (isDeletingStory || deleteBtn.disabled) {
+    return;
+  }
+
   const confirmed = window.confirm(
     "Bạn có chắc chắn muốn xóa bài viết này?\n\n" +
     "Tiêu đề: " + story.title + "\n\n" +
@@ -455,7 +459,75 @@ deleteBtn.addEventListener("click", function() {
     return;
   }
 
-  alert("Đây là bước kiểm thử. Bài viết chưa bị xóa.");
+  const originalDeleteLabel = deleteBtn.textContent;
+
+  isDeletingStory = true;
+  deleteBtn.disabled = true;
+  editBtn.disabled = true;
+  deleteBtn.textContent = "Đang xóa...";
+
+  try {
+    const user = await verifyStoriesSession();
+    const verifiedUserId = user.id;
+    const verifiedToken = accessToken;
+
+    if (
+      !story.id ||
+      !verifiedToken ||
+      story.author_id !== verifiedUserId
+    ) {
+      throw new Error(
+        "Bạn không có quyền xóa bài viết này."
+      );
+    }
+
+    const response = await fetch(
+      SUPABASE_URL +
+      "/rest/v1/stories?id=eq." +
+      encodeURIComponent(story.id) +
+      "&author_id=eq." +
+      encodeURIComponent(verifiedUserId),
+      {
+        method: "DELETE",
+        headers: {
+          apikey: SUPABASE_KEY,
+          Authorization: "Bearer " + verifiedToken,
+          Prefer: "return=representation"
+        }
+      }
+    );
+
+    if (!response.ok) {
+      throw new Error("Không thể xác nhận thao tác xóa.");
+    }
+
+    const result = await response.json();
+
+    if (
+      !Array.isArray(result) ||
+      result.length !== 1 ||
+      result[0].id !== story.id
+    ) {
+      throw new Error(
+        "Không thể xác nhận kết quả xóa."
+      );
+    }
+
+    await loadMyStories();
+
+    alert("Đã xóa bài viết thành công!");
+
+  } catch (error) {
+    alert(
+      error.message +
+      "\nVui lòng tải lại trang để kiểm tra trước khi thử lại."
+    );
+  } finally {
+    isDeletingStory = false;
+    deleteBtn.disabled = false;
+    editBtn.disabled = false;
+    deleteBtn.textContent = originalDeleteLabel;
+  }
 });
 
 actions.append(editBtn, deleteBtn);
