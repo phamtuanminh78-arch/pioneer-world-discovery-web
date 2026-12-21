@@ -1,0 +1,5 @@
+Serve a plain-text file at https://phamtuanminh78-arch.github.io/pioneer-world-discovery-web/validation-key.txt whose entire content is:
+
+928bec54d9c8d1c4cc127e632f1fbcb8aa4e2ea8b995d4468c63066cf42b717e997f9a1bab7820ccb5a8eb355425b3018d34fd612b31e6c05f9bd9825920fa4a
+
+Then redeploy the app so Pi can verify that I own this domain.
