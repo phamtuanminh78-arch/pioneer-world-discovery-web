@@ -1,0 +1,101 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>PWD - Kiểm thử phiên Pi</title>
+<script src="https://sdk.minepi.com/pi-sdk.js"></script>
+<style>
+body { font:17px system-ui,sans-serif; padding:24px; }
+button { background:#65368b;color:white;border:0;
+  border-radius:8px;padding:14px;font-size:17px; }
+button:disabled { opacity:.6; }
+#status { white-space:pre-wrap;overflow-wrap:anywhere; }
+</style>
+</head>
+<body>
+<h2>PWD - Kiểm thử phiên Pi</h2>
+<button id="login">Đăng nhập bằng Pi</button>
+<p id="status">Chưa kiểm thử.</p>
+<script>
+const url = "https://fojmuyzpkongsrovualm.supabase.co";
+const key = "sb_publishable_LZs9kuTRGoHsWhgdbL6COQ_KAw7BTHi";
+const button = document.getElementById("login");
+const status = document.getElementById("status");
+let ready = false;
+let previousId = null;
+
+try {
+  if (window.Pi) {
+    Pi.init({version:"2.0", sandbox:false});
+    ready = true;
+  }
+} catch {}
+
+button.onclick = async () => {
+  button.disabled = true;
+  let stage = "Pi SDK";
+  let incomplete = false;
+  try {
+    if (!ready) throw new Error();
+    status.textContent = "Đang xác thực Pi...";
+    const auth = await Pi.authenticate(["username"], () => {
+      incomplete = true;
+      status.textContent = "Dừng kiểm thử: có giao dịch chưa hoàn tất.";
+    });
+    if (incomplete) return;
+    if (!auth?.accessToken) throw new Error();
+
+    stage = "pi-session";
+    status.textContent = "Đang tạo phiên Supabase...";
+    const res = await fetch(url + "/functions/v1/pi-session", {
+      method:"POST",
+      headers:{"Content-Type":"application/json"},
+      body:JSON.stringify({accessToken:auth.accessToken}),
+      credentials:"omit",cache:"no-store",
+      referrerPolicy:"no-referrer",redirect:"error"
+    });
+    const data = await res.json();
+    if (!res.ok || !data.verified ||
+        !data.access_token || !data.refresh_token) {
+      status.textContent = "Chưa đạt: HTTP " + res.status +
+        " - " + (data.error || "pi-session");
+      return;
+    }
+
+    stage = "Xác minh phiên Supabase";
+    const check = await fetch(url + "/auth/v1/user", {
+      headers:{
+        apikey:key,
+        Authorization:"Bearer " + data.access_token
+      },
+      cache:"no-store",credentials:"omit",
+      referrerPolicy:"no-referrer",redirect:"error"
+    });
+    const user = await check.json();
+    if (!check.ok || !user.id ||
+        user.role !== "authenticated" ||
+        !user.app_metadata?.pwd_pi_uid) {
+      status.textContent = "Chưa xác minh được phiên Supabase: HTTP " +
+        check.status;
+      return;
+    }
+
+    if (previousId && previousId !== user.id) {
+      status.textContent = "Chưa đạt: tài khoản thay đổi.";
+      return;
+    }
+    status.textContent = "THÀNH CÔNG: Phiên Supabase đã xác minh!\n" +
+      "Pi: " + (data.username || "") +
+      (previousId ? "\nTài khoản giữ nguyên qua lần đăng nhập tiếp theo." : "");
+    previousId = user.id;
+  } catch {
+    if (!incomplete)
+      status.textContent = "Chưa đạt tại bước: " + stage;
+  } finally {
+    button.disabled = false;
+  }
+};
+</script>
+</body>
+</html>
