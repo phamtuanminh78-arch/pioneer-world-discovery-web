@@ -1,0 +1,76 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>PWD - Kiểm thử Pi SDK</title>
+<script src="https://sdk.minepi.com/pi-sdk.js"></script>
+<style>
+body { font: 17px system-ui,sans-serif; padding: 24px; }
+button { background:#65368b;color:white;border:0;border-radius:8px;padding:14px 20px;font-size:17px; }
+button:disabled { opacity:.6; }
+#status { overflow-wrap:anywhere; }
+</style>
+</head>
+<body>
+<h2>PWD - Kiểm thử Pi SDK</h2>
+<button id="login">Đăng nhập bằng Pi</button>
+<p id="status">Chưa xác minh.</p>
+<script>
+const endpoint = "https://fojmuyzpkongsrovualm.supabase.co/functions/v1/pi-verify";
+const button = document.getElementById("login");
+const statusEl = document.getElementById("status");
+let ready = false;
+try {
+  if (window.Pi) {
+    Pi.init({version:"2.0", sandbox:false});
+    ready = true;
+  }
+} catch {}
+button.onclick = async () => {
+  button.disabled = true;
+  let incomplete = false;
+  let stage = "sdk";
+  try {
+    if (!ready || typeof Pi.authenticate !== "function") {
+      statusEl.textContent = "Không tìm thấy Pi SDK. Hãy mở trong Pi Browser.";
+      return;
+    }
+    statusEl.textContent = "Đang xin quyền tên người dùng...";
+    const auth = await Pi.authenticate(["username"], () => {
+      incomplete = true;
+      statusEl.textContent = "Có giao dịch chưa hoàn tất. Dừng kiểm thử; không thanh toán.";
+    });
+    if (incomplete) return;
+    if (!auth || typeof auth.accessToken !== "string" || !auth.accessToken)
+      throw new Error("No token");
+    stage = "server";
+    statusEl.textContent = "Đang xác minh...";
+    const res = await fetch(endpoint, {
+      method:"POST",
+      headers:{"Content-Type":"application/json"},
+      body:JSON.stringify({accessToken:auth.accessToken}),
+      cache:"no-store",
+      credentials:"omit",
+      referrerPolicy:"no-referrer",
+      redirect:"error"
+    });
+    const data = await res.json();
+    if (!res.ok || data.verified !== true) {
+      statusEl.textContent = "Máy chủ chưa xác minh (HTTP " + res.status + ").";
+      return;
+    }
+    statusEl.textContent = "Xác minh Pi thành công! " + (data.username || "");
+  } catch {
+    if (!incomplete) {
+      statusEl.textContent = stage === "sdk"
+        ? "Pi Browser chưa hoàn tất đăng nhập."
+        : "Không kết nối được máy chủ xác minh.";
+    }
+  } finally {
+    button.disabled = false;
+  }
+};
+</script>
+</body>
+</html>
